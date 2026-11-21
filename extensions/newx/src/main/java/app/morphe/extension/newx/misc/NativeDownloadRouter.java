@@ -50,12 +50,15 @@ public final class NativeDownloadRouter {
      * @return true when the SAF pipeline accepted the download; false to keep the native flow
      */
     public static boolean route(Object post, String url, String mimeType) {
+        boolean routed = false;
         try {
-            return routeOrFallback(post, url, mimeType, false);
+            routed = routeOrFallback(post, url, mimeType, false);
         } catch (RuntimeException exception) {
             NewXLogger.printException(() -> "Failed to route the NewX native download", exception);
-            return false;
         }
+        // An unrouted download continues in the app's own download flow.
+        if (!routed) AutoLikeDownloads.nativeDownloaded(post, false);
+        return routed;
     }
 
     /**
@@ -68,12 +71,14 @@ public final class NativeDownloadRouter {
      * @return true when the SAF pipeline accepted the download; false to keep the native flow
      */
     public static boolean routeContextualPost(Object contextualPost, String url, String mimeType) {
+        boolean routed = false;
         try {
-            return routeOrFallback(contextualPost, url, mimeType, true);
+            routed = routeOrFallback(contextualPost, url, mimeType, true);
         } catch (RuntimeException exception) {
             NewXLogger.printException(() -> "Failed to route the NewX gallery download", exception);
-            return false;
         }
+        if (!routed) AutoLikeDownloads.nativeDownloaded(contextualPost, true);
+        return routed;
     }
 
     private static boolean routeOrFallback(
@@ -128,12 +133,14 @@ public final class NativeDownloadRouter {
         Context applicationContext = context.getApplicationContext();
         Context safeContext = applicationContext != null ? applicationContext : context;
         ENQUEUE_EXECUTOR.execute(() ->
-                enqueue(safeContext, kind, fileName, url, mimeType, username));
+                enqueue(safeContext, post, contextualPost, kind, fileName, url, mimeType, username));
         return true;
     }
 
     private static void enqueue(
             Context context,
+            Object post,
+            boolean contextualPost,
             NewXDownloadFolders.MediaKind kind,
             String fileName,
             String url,
@@ -179,7 +186,10 @@ public final class NativeDownloadRouter {
 
         EnqueueResult result = engine.enqueue(request);
         switch (result.state()) {
-            case QUEUED -> postStatus("Download started", username);
+            case QUEUED -> {
+                postStatus("Download started", username);
+                AutoLikeDownloads.nativeDownloaded(post, contextualPost);
+            }
             case SKIPPED -> postStatus("Already downloaded", username);
             case DESTINATION_LOST -> {
                 NewXDownloadFolders.invalidate(kind);
