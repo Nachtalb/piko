@@ -11,6 +11,7 @@ import android.app.Application;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.net.Uri;
+import android.view.HapticFeedbackConstants;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -139,13 +140,19 @@ public final class InlineDownloadButton {
         if (!isDownloadAction(action)) return false;
 
         try {
-            Context context = NewXUtils.findUsableActivity(null);
+            Activity context = NewXUtils.findUsableActivity(null);
             Object post = getPresenterPost(presenter);
             if (context == null || post == null) {
                 NewXLogger.printInfo(() -> "inline download lookup failed post=" + (post != null)
                         + " " + NewXUtils.describeTrackedActivities());
                 NewXInAppNotification.show("Could not find the selected post");
                 return true;
+            }
+
+            // Like X's own like button; X already vibrates on a long press itself.
+            if (!longPress) {
+                NewXUtils.runOnUiThread(() -> context.getWindow().getDecorView()
+                        .performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
             }
 
             // Media parsing and storage IPC run off the UI thread; the picker and result
